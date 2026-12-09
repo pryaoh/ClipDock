@@ -92,8 +92,9 @@ public:
         button(QStringLiteral("중지 및 저장"))->click();
         check(pauses == 2 && stops == 1, "both surfaces share pause, resume and stop actions");
         QObject::disconnect(pause);
-        QObject::disconnect(stop);
         button(QStringLiteral("숨기기"))->click();
+        check(stops == 1, "hiding the bar never stops or finalizes the recording");
+        QObject::disconnect(stop);
         window.updateState(State::Recording);
         check(!bar->isVisible(), "a dismissed bar stays hidden through state changes");
         window.showNormal();
@@ -104,6 +105,14 @@ public:
         window.showMinimized();
         window.updateState(State::Stopping);
         check(!bar->isVisible(), "finalizing removes the control bar");
+        int lateStops = 0;
+        const auto late = QObject::connect(window.m_stop, &QPushButton::clicked, [&] { ++lateStops; });
+        emit bar->stopRequested();
+        bar->close();
+        check(lateStops == 0 && window.m_captureState == State::Stopping,
+              "stop or close from the bar while finalizing cannot stop twice or interrupt saving");
+        QObject::disconnect(late);
+        window.updateState(State::Idle); // Finishing the save clears the dismissal for the next recording.
         window.m_excludeSelf->setChecked(true);
         window.updateState(State::Recording);
         check(!bar->isVisible(), "full-screen fallback with no safe display hides the bar");
@@ -113,6 +122,12 @@ public:
         window.updateState(State::Recording);
         check(bar->isVisible() && !bar->geometry().intersects(target.region.translated(target.screen->geometry().topLeft())),
               "region capture uses a safe position outside the captured rectangle");
+        bar->m_position = QPoint(-100000, -100000); // Last position was on a monitor that is now disconnected.
+        window.updateRecordingBar();
+        bool reachable = false;
+        for (auto *display : QGuiApplication::screens())
+            reachable |= display->availableGeometry().contains(bar->geometry());
+        check(bar->isVisible() && reachable, "a bar left on a disconnected monitor returns to an available screen");
         window.updateState(State::Idle);
     }
     static void checkCapturePreferences(MainWindow &window) {

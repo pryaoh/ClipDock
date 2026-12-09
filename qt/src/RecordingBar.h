@@ -26,6 +26,7 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override;
 
 private:
+    friend class MainWindowTestPeer;
     QLabel *m_status;
     QLabel *m_time;
     QLabel *m_microphone;
